@@ -289,7 +289,7 @@ ul {
 }
 
 .mom-preview-sidebar {
-  max-height: clamp(220px, 38vh, 440px);
+  max-height: clamp(440px, 76vh, 880px);
 }
 
 .mom-preview table {
