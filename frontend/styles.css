@@ -45,6 +45,11 @@ textarea {
   padding: clamp(16px, 2.5vw, 32px);
 }
 
+.result-block-first {
+  border-top: none;
+  padding-top: 0;
+}
+
 .topbar {
   display: flex;
   align-items: flex-start;
@@ -283,9 +288,14 @@ ul {
   padding: 14px;
 }
 
+.mom-preview-sidebar {
+  max-height: clamp(220px, 38vh, 440px);
+}
+
 .mom-preview table {
   width: 100%;
   min-width: 760px;
+  border-collapse: collapse;
 }
 
 .mom-preview h2 {

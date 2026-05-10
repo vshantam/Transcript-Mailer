@@ -121,69 +121,35 @@ function escapeHtml(value = "") {
     .replaceAll("'", "&#39;");
 }
 
+/**
+ * Excel opens HTML; use the same document as the on-screen preview so layout matches.
+ */
 function excelDocument(data) {
-  const meeting = data.meeting || {};
-  const rows = data.mom_items || [];
-  const detailRows = [
-    ["Template Subject", data.email?.subject || "Transcript summary"],
-    ["Meeting Topic", meeting.title || "Not specified"],
-    ["Date & Time", meeting.date_time || "Not specified"],
-    ["Total Expected", meeting.total_expected || "Not specified"],
-    ["Total Present", meeting.total_present || "Not specified"],
-    ["Absent", meeting.absent || "Not specified"],
-    ["Recorded by", meeting.recorded_by || "Not specified"],
-    ["Overall Summary", data.summary || ""],
-  ];
-  const detailHtml = detailRows
-    .map(
-      ([label, value]) =>
-        `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`,
-    )
-    .join("");
-  const momHtml = rows
-    .map(
-      (item, index) => `<tr>
-        <td>${index + 1}</td>
-        <td>${escapeHtml(item.topic_discussed)}</td>
-        <td>${escapeHtml(item.key_points_decisions)}</td>
-        <td>${escapeHtml(item.action_item)}</td>
-        <td>${escapeHtml(item.owner)}</td>
-        <td>${escapeHtml(item.eta)}</td>
-        <td>${escapeHtml(item.recorded_on)}</td>
-        <td>${escapeHtml(item.status)}</td>
-      </tr>`,
-    )
-    .join("");
-
+  const htmlBody = data.email?.html_body?.trim();
+  if (htmlBody) {
+    return htmlBody;
+  }
+  const plain =
+    data.email?.body ||
+    data.summary ||
+    emailPreview.textContent?.trim() ||
+    "";
   return `<!doctype html>
 <html>
   <head>
     <meta charset="utf-8" />
     <style>
-      table { border-collapse: collapse; font-family: Arial, sans-serif; }
-      th, td { border: 1px solid #334155; padding: 8px; vertical-align: top; }
-      th { background: #24a7d8; color: #111827; }
+      body {
+        margin: 16px;
+        font-family: Arial, sans-serif;
+      }
+      pre {
+        white-space: pre-wrap;
+        margin: 0;
+      }
     </style>
   </head>
-  <body>
-    <table>${detailHtml}</table>
-    <br />
-    <table>
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>Topic Discussed</th>
-          <th>Key Points &amp; Decisions</th>
-          <th>Action Item</th>
-          <th>Owner</th>
-          <th>ETA</th>
-          <th>Recorded on</th>
-          <th>Status</th>
-        </tr>
-      </thead>
-      <tbody>${momHtml}</tbody>
-    </table>
-  </body>
+  <body><pre>${escapeHtml(plain)}</pre></body>
 </html>`;
 }
 
