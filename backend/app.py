@@ -776,42 +776,69 @@ def email_body(transcript: str, summary: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-# Grid styling for MoM HTML: Excel reads bgcolor + border="" reliably; browsers use CSS too.
+# Grid styling: Outlook uses Word HTML — needs bgcolor on every cell + explicit borders;
+# thead/th backgrounds are often dropped; use td + tbody only.
 _MOM_BORDER = "#334155"
 _MOM_HEADER_FILL = "#24a7d8"
 _MOM_TITLE_FILL = "#1f9bd1"
 _MOM_LABEL_FILL = "#e8f4fc"
+_MOM_BODY_FILL = "#FFFFFF"
+
 
 def _mom_table_open(*, font_size: str = "13px") -> str:
     return (
-        f'<table width="100%" border="1" cellspacing="0" cellpadding="0" '
+        f'<table role="presentation" width="100%" border="1" cellspacing="0" cellpadding="6" '
         f'bordercolor="{_MOM_BORDER}" '
-        f'style="border-collapse:collapse;border:1pt solid {_MOM_BORDER};'
-        f'font-size:{font_size};">'
+        f'style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;'
+        f'border:1pt solid {_MOM_BORDER};font-size:{font_size};">'
     )
 
 
-def _mom_border_style(
-    fill: str | None = None,
+def _mom_outlook_cell_style(
+    fill: str,
     *,
     bold: bool = False,
     padding: str = "6px",
     font_size: str | None = None,
 ) -> str:
+    """Explicit sides + bgcolor duplicate — Outlook ignores shorthand border/background often."""
     parts = [
-        f"border:1pt solid {_MOM_BORDER}",
+        f"border-top:1pt solid {_MOM_BORDER}",
+        f"border-right:1pt solid {_MOM_BORDER}",
+        f"border-bottom:1pt solid {_MOM_BORDER}",
+        f"border-left:1pt solid {_MOM_BORDER}",
         f"padding:{padding}",
         "vertical-align:top",
+        f"background-color:{fill}",
         f"mso-border-alt:solid {_MOM_BORDER} .75pt",
+        "mso-padding-alt:6px 6px 6px 6px",
     ]
-    if fill:
-        parts.append(f"background-color:{fill}")
     if bold:
-        parts.append("font-weight:bold")
-        parts.append("color:#111827")
+        parts.extend(["font-weight:bold", "color:#111827"])
     if font_size:
         parts.append(f"font-size:{font_size}")
     return ";".join(parts) + ";"
+
+
+def _mom_td(
+    fill: str,
+    inner_html: str,
+    *,
+    bold: bool = False,
+    padding: str = "6px",
+    font_size: str | None = None,
+    align: str | None = None,
+    colspan: int | None = None,
+) -> str:
+    bits = []
+    if colspan is not None:
+        bits.append(f'colspan="{colspan}"')
+    bits.append(f'bgcolor="{fill}"')
+    if align:
+        bits.append(f'align="{align}"')
+    bits.append(f'style="{_mom_outlook_cell_style(fill, bold=bold, padding=padding, font_size=font_size)}"')
+    open_tag = "<td " + " ".join(bits) + ">"
+    return f"{open_tag}{inner_html}</td>"
 
 
 def mom_html_row(index: int, item: dict[str, str]) -> str:
@@ -825,10 +852,7 @@ def mom_html_row(index: int, item: dict[str, str]) -> str:
         item.get("recorded_on", ""),
         item.get("status", ""),
     ]
-    td_style = _mom_border_style("#ffffff")
-    return "<tr>" + "".join(
-        f'<td style="{td_style}">{html_text(cell)}</td>' for cell in cells
-    ) + "</tr>"
+    return "<tr>" + "".join(_mom_td(_MOM_BODY_FILL, html_text(cell)) for cell in cells) + "</tr>"
 
 
 def email_html_body(transcript: str, summary: dict[str, Any]) -> str:
@@ -841,25 +865,30 @@ def email_html_body(transcript: str, summary: dict[str, Any]) -> str:
         ("Absent", meeting.get("absent") or "Not specified"),
         ("Recorded by", meeting.get("recorded_by") or "Not specified"),
     ]
-    th_label = (
-        f'bgcolor="{_MOM_LABEL_FILL}" align="left" '
-        f'style="{_mom_border_style(_MOM_LABEL_FILL, bold=True)}"'
-    )
-    td_val = f'style="{_mom_border_style("#ffffff")}"'
     details_html = "\n".join(
-        f"<tr><th {th_label}>{html_text(label)}</th><td {td_val}>{html_text(value)}</td></tr>"
+        "<tr>"
+        + _mom_td(
+            _MOM_LABEL_FILL,
+            html_text(label),
+            bold=True,
+            align="left",
+        )
+        + _mom_td(_MOM_BODY_FILL, html_text(value))
+        + "</tr>"
         for label, value in detail_rows
     )
     mom_rows = "\n".join(
         mom_html_row(index, item)
         for index, item in enumerate(summary.get("mom_items", []), start=1)
     )
-    title_style = _mom_border_style(
-        _MOM_TITLE_FILL, bold=True, padding="8px", font_size="14px"
-    )
-    title_bar = (
-        f'<th colspan="2" bgcolor="{_MOM_TITLE_FILL}" align="left" style="{title_style}">'
-        f"{html_text(mom_title(summary))}</th>"
+    title_bar = _mom_td(
+        _MOM_TITLE_FILL,
+        html_text(mom_title(summary)),
+        bold=True,
+        padding="8px",
+        font_size="14px",
+        align="left",
+        colspan=2,
     )
     col_heads = [
         "#",
@@ -872,8 +901,7 @@ def email_html_body(transcript: str, summary: dict[str, Any]) -> str:
         "Status",
     ]
     head_cells = "".join(
-        f'<th bgcolor="{_MOM_HEADER_FILL}" style="{_mom_border_style(_MOM_HEADER_FILL, bold=True)}">{h}</th>'
-        for h in col_heads
+        _mom_td(_MOM_HEADER_FILL, h, bold=True) for h in col_heads
     )
     return f"""<!doctype html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office">
@@ -886,21 +914,25 @@ def email_html_body(transcript: str, summary: dict[str, Any]) -> str:
     <style type="text/css">
       body {{ margin:12px; font-family: Arial, sans-serif; color:#1f2933; }}
       h2 {{ margin:0 0 12px 0; font-size:18px; color:#111827; }}
+      table {{ mso-cellspacing:0; }}
+      td {{ mso-line-height-rule:exactly; }}
     </style>
   </head>
   <body>
     <h2>{html_text(mom_title(summary))}</h2>
     {_mom_table_open()}
+      <tbody>
       <tr>{title_bar}</tr>
       {details_html}
+      </tbody>
     </table>
     <p style="font-size:13px;line-height:1.55;margin:14px 0 12px 0;">
       <strong>Overall Summary:</strong> {html_text(summary.get("summary", ""))}
     </p>
     {_mom_table_open(font_size="12px")}
-      <thead><tr>{head_cells}</tr></thead>
       <tbody>
-        {mom_rows}
+      <tr>{head_cells}</tr>
+      {mom_rows}
       </tbody>
     </table>
   </body>

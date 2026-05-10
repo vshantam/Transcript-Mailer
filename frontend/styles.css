@@ -228,6 +228,35 @@ button.primary:hover {
   background: var(--accent-strong);
 }
 
+button.secondary {
+  border-color: var(--accent);
+  background: #fffefa;
+  color: var(--accent-strong);
+}
+
+button.secondary:hover {
+  background: #ecfdf9;
+}
+
+.preview-outlook {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.preview-outlook-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preview-outlook-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
 .results {
   display: grid;
   align-content: start;
@@ -289,7 +318,7 @@ ul {
 }
 
 .mom-preview-sidebar {
-  max-height: clamp(440px, 76vh, 880px);
+  max-height: clamp(880px, 92vh, 1760px);
 }
 
 .mom-preview table {
