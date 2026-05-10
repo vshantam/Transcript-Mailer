@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Transcript Mailer</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="workspace">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">Generate template</p>
+            <h1>Transcript Template Builder</h1>
+          </div>
+          <div class="status" id="apiStatus">Checking API...</div>
+        </header>
+
+        <form id="summaryForm" class="composer">
+          <label class="field field-large">
+            <span>Transcript</span>
+            <textarea
+              id="transcript"
+              name="transcript"
+              placeholder="Paste a call, meeting, or voice-note transcript, or upload a .txt/.docx file..."
+              required
+            ></textarea>
+          </label>
+
+          <label class="upload-box" for="transcriptFile">
+            <span>Upload transcript file</span>
+            <input
+              id="transcriptFile"
+              name="transcriptFile"
+              type="file"
+              accept=".txt,.docx"
+            />
+            <small id="fileName">TXT and DOCX supported</small>
+          </label>
+
+          <div class="form-grid">
+            <label class="field">
+              <span>Template subject</span>
+              <input
+                id="subject"
+                name="subject"
+                type="text"
+                value="Transcript summary"
+              />
+            </label>
+          </div>
+
+          <div class="actions">
+            <button type="submit" class="primary" id="previewButton">
+              Generate template
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <aside class="results" aria-live="polite">
+        <div class="result-header">
+          <h2>Output</h2>
+          <div class="result-actions">
+            <button type="button" id="copyButton">Copy</button>
+            <button type="button" id="downloadExcelButton">Excel</button>
+            <button type="button" id="downloadTextButton">Text</button>
+          </div>
+        </div>
+        <div id="message" class="message"></div>
+        <section class="result-block">
+          <h3>Summary</h3>
+          <p id="summaryText">Your generated summary will appear here.</p>
+        </section>
+        <section class="result-block">
+          <h3>Key points</h3>
+          <ul id="keyPoints"></ul>
+        </section>
+        <section class="result-block">
+          <h3>Action items</h3>
+          <ul id="actionItems"></ul>
+        </section>
+        <section class="result-block">
+          <h3>Email template preview</h3>
+          <div id="emailPreview" class="mom-preview"></div>
+        </section>
+      </aside>
+    </main>
+
+    <script src="./script.js"></script>
+  </body>
+</html>
