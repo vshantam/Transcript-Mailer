@@ -949,6 +949,197 @@ def html_text(value: Any) -> str:
     return escape(str(value)).replace("\n", "<br>")
 
 
+def _ppt_trim(text: Any, max_len: int = 420) -> str:
+    s = str(text or "").strip().replace("\r\n", "\n").replace("\r", "\n")
+    if len(s) <= max_len:
+        return s
+    return s[: max_len - 1].rstrip() + "…"
+
+
+def _ppt_blank_layout(prs: Any) -> Any:
+    for layout in prs.slide_layouts:
+        name = (str(layout.name) if layout.name else "").strip().lower()
+        if name == "blank":
+            return layout
+    return prs.slide_layouts[-1]
+
+
+def export_summary_to_pptx_bytes(data: dict[str, Any]) -> bytes:
+    """Build a .pptx from the same structured payload /generate-template returns."""
+    from io import BytesIO
+
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.enum.text import MSO_VERTICAL_ANCHOR
+    from pptx.util import Inches, Pt
+
+    EMU_PER_INCH = 914400
+
+    meeting = data.get("meeting") if isinstance(data.get("meeting"), dict) else {}
+    email = data.get("email") if isinstance(data.get("email"), dict) else {}
+    subject = str(email.get("subject") or "Transcript summary").strip()
+    mom_items = data.get("mom_items")
+    if not isinstance(mom_items, list):
+        mom_items = []
+
+    header_fill = RGBColor(36, 167, 216)
+    header_text = RGBColor(17, 24, 39)
+
+    prs = Presentation()
+
+    slide = prs.slides.add_slide(prs.slide_layouts[0])
+    slide.shapes.title.text = mom_title(data)
+    if len(slide.placeholders) > 1:
+        slide.placeholders[1].text = subject
+
+    slide = prs.slides.add_slide(prs.slide_layouts[1])
+    slide.shapes.title.text = "Meeting details"
+    tf = slide.placeholders[1].text_frame
+    tf.word_wrap = True
+    detail_pairs = [
+        ("Meeting topic", meeting.get("title") or "Not specified"),
+        ("Date & time", meeting.get("date_time") or "Not specified"),
+        ("Total expected", meeting.get("total_expected") or "Not specified"),
+        ("Total present", meeting.get("total_present") or "Not specified"),
+        ("Absent", meeting.get("absent") or "Not specified"),
+        ("Recorded by", meeting.get("recorded_by") or "Not specified"),
+    ]
+    tf.clear()
+    for idx, (label, val) in enumerate(detail_pairs):
+        line = f"{label}: {val}"
+        if idx == 0:
+            p = tf.paragraphs[0]
+            p.text = line
+        else:
+            p = tf.add_paragraph()
+            p.text = line
+        p.level = 0
+        p.font.size = Pt(14)
+
+    slide = prs.slides.add_slide(prs.slide_layouts[1])
+    slide.shapes.title.text = "Overall summary"
+    tf = slide.placeholders[1].text_frame
+    tf.word_wrap = True
+    tf.clear()
+    summary_body = _ppt_trim(data.get("summary"), max_len=2800) or "(No summary)"
+    p_sum = tf.paragraphs[0]
+    p_sum.text = summary_body
+    p_sum.font.size = Pt(12)
+
+    slide = prs.slides.add_slide(_ppt_blank_layout(prs))
+    slide_w = prs.slide_width
+    slide_h = prs.slide_height
+
+    margin_x_e = int(0.42 * EMU_PER_INCH)
+    margin_bottom_e = int(0.38 * EMU_PER_INCH)
+    title_top_e = int(0.2 * EMU_PER_INCH)
+    title_h_e = int(0.5 * EMU_PER_INCH)
+    title_table_gap_e = int(0.1 * EMU_PER_INCH)
+
+    inner_w = slide_w - 2 * margin_x_e
+    table_top_e = title_top_e + title_h_e + title_table_gap_e
+    table_h = max(slide_h - table_top_e - margin_bottom_e, int(0.9 * EMU_PER_INCH))
+
+    title_box = slide.shapes.add_textbox(
+        margin_x_e,
+        title_top_e,
+        inner_w,
+        title_h_e,
+    )
+    title_box.text_frame.text = "Minutes of meeting"
+    title_box.text_frame.paragraphs[0].font.size = Pt(20)
+    title_box.text_frame.paragraphs[0].font.bold = True
+
+    headers = [
+        "#",
+        "Topic discussed",
+        "Key points & decisions",
+        "Action item",
+        "Owner",
+        "ETA",
+        "Recorded on",
+        "Status",
+    ]
+    rows_data = mom_items if mom_items else [{}]
+    rows_count = 1 + len(rows_data)
+    cols_count = len(headers)
+
+    tbl_shape = slide.shapes.add_table(
+        rows_count,
+        cols_count,
+        margin_x_e,
+        table_top_e,
+        inner_w,
+        table_h,
+    )
+    tbl = tbl_shape.table
+
+    # Column share of full inner width (sums to 1.0)
+    col_fracs = [0.04, 0.13, 0.28, 0.12, 0.1, 0.08, 0.1, 0.15]
+    w_assigned = 0
+    for j in range(cols_count - 1):
+        cw = int(inner_w * col_fracs[j])
+        tbl.columns[j].width = cw
+        w_assigned += cw
+    tbl.columns[cols_count - 1].width = max(inner_w - w_assigned, int(0.35 * EMU_PER_INCH))
+
+    n_body = max(rows_count - 1, 1)
+    header_row_share = 0.13 if rows_count <= 8 else 0.11 if rows_count <= 14 else 0.09
+    hdr_h = max(int(table_h * header_row_share), int(0.32 * EMU_PER_INCH))
+    body_pool = max(table_h - hdr_h, int(0.25 * EMU_PER_INCH * n_body))
+    base_body_h = body_pool // n_body
+    remainder = body_pool - base_body_h * n_body
+    tbl.rows[0].height = hdr_h
+    for r in range(1, rows_count):
+        extra = 1 if (r - 1) < remainder else 0
+        tbl.rows[r].height = base_body_h + extra
+
+    hdr_pt = Pt(10) if rows_count <= 10 else Pt(9)
+    body_pt = Pt(9) if rows_count <= 8 else Pt(8) if rows_count <= 14 else Pt(7)
+    small_margin = int(0.04 * EMU_PER_INCH)
+
+    for j, hdr in enumerate(headers):
+        cell = tbl.cell(0, j)
+        cell.text = hdr
+        fill = cell.fill
+        fill.solid()
+        fill.fore_color.rgb = header_fill
+        ctf = cell.text_frame
+        ctf.word_wrap = True
+        ctf.margin_left = ctf.margin_right = ctf.margin_top = ctf.margin_bottom = small_margin
+        for paragraph in ctf.paragraphs:
+            paragraph.font.bold = True
+            paragraph.font.size = hdr_pt
+            paragraph.font.color.rgb = header_text
+
+    for ri, item in enumerate(rows_data):
+        if not isinstance(item, dict):
+            item = {}
+        vals = [
+            str(ri + 1),
+            _ppt_trim(item.get("topic_discussed", ""), 420),
+            _ppt_trim(item.get("key_points_decisions", ""), 600),
+            _ppt_trim(item.get("action_item", ""), 420),
+            _ppt_trim(item.get("owner", ""), 120),
+            _ppt_trim(item.get("eta", ""), 120),
+            _ppt_trim(item.get("recorded_on", ""), 120),
+            _ppt_trim(item.get("status", ""), 120),
+        ]
+        for ci, val in enumerate(vals):
+            cell = tbl.cell(ri + 1, ci)
+            cell.text = val
+            ctf = cell.text_frame
+            ctf.word_wrap = True
+            ctf.margin_left = ctf.margin_right = ctf.margin_top = ctf.margin_bottom = small_margin
+            ctf.vertical_anchor = MSO_VERTICAL_ANCHOR.MIDDLE
+            for paragraph in ctf.paragraphs:
+                paragraph.font.size = body_pt
+
+    buf = BytesIO()
+    prs.save(buf)
+    return buf.getvalue()
+
+
 def transcript_from_upload(filename: str, content: bytes) -> str:
     suffix = Path(filename).suffix.lower()
     if suffix == ".txt":
@@ -1044,6 +1235,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.handle_extract_transcript()
                 return
             data = self.read_json()
+            if path == "/export-pptx":
+                self.handle_export_pptx(data)
+                return
             if path == "/summarize":
                 self.handle_summarize(data)
                 return
@@ -1091,6 +1285,20 @@ class Handler(BaseHTTPRequestHandler):
         transcript = transcript_from_upload(filename, content)
         self.send_json(200, {"filename": filename, "transcript": transcript})
 
+    def handle_export_pptx(self, data: dict[str, Any]) -> None:
+        if not isinstance(data.get("email"), dict):
+            raise ApiError(400, "Send the generated template JSON from this app (missing email).")
+        try:
+            pptx_bytes = export_summary_to_pptx_bytes(data)
+        except Exception as exc:
+            raise ApiError(500, f"Could not build PowerPoint file: {exc}") from exc
+        self.send_bytes(
+            200,
+            pptx_bytes,
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "transcript-mom.pptx",
+        )
+
     def read_json(self) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length", "0"))
         if length == 0:
@@ -1124,6 +1332,23 @@ class Handler(BaseHTTPRequestHandler):
         self.add_cors_headers()
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_bytes(
+        self,
+        status: int,
+        body: bytes,
+        content_type: str,
+        attachment_filename: str | None = None,
+    ) -> None:
+        self.send_response(status)
+        self.add_cors_headers()
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        if attachment_filename:
+            safe = attachment_filename.replace('"', "").replace("\r", "").replace("\n", "")
+            self.send_header("Content-Disposition", f'attachment; filename="{safe}"')
         self.end_headers()
         self.wfile.write(body)
 

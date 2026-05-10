@@ -4,6 +4,7 @@ const form = document.querySelector("#summaryForm");
 const previewButton = document.querySelector("#previewButton");
 const copyButton = document.querySelector("#copyButton");
 const downloadExcelButton = document.querySelector("#downloadExcelButton");
+const downloadPptxButton = document.querySelector("#downloadPptxButton");
 const downloadTextButton = document.querySelector("#downloadTextButton");
 const transcriptFile = document.querySelector("#transcriptFile");
 const fileName = document.querySelector("#fileName");
@@ -365,6 +366,49 @@ downloadExcelButton.addEventListener("click", () => {
     "application/vnd.ms-excel;charset=utf-8",
   );
   setMessage("Excel file downloaded.", "success");
+});
+
+downloadPptxButton.addEventListener("click", async () => {
+  if (!currentResult) {
+    setMessage("Generate a template before exporting PowerPoint.", "error");
+    return;
+  }
+  setLoading(true);
+  setMessage("Building PowerPoint…");
+  try {
+    const response = await fetch(`${API_BASE}/export-pptx`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(currentResult),
+    });
+    const ct = response.headers.get("Content-Type") || "";
+    if (!response.ok) {
+      let detail = "Export failed.";
+      if (ct.includes("application/json")) {
+        try {
+          const err = await response.json();
+          if (err.error) detail = err.error;
+        } catch {
+          /* ignore */
+        }
+      }
+      throw new Error(detail);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "transcript-mom.pptx";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setMessage("PowerPoint file downloaded.", "success");
+  } catch (error) {
+    setMessage(error.message, "error");
+  } finally {
+    setLoading(false);
+  }
 });
 
 downloadTextButton.addEventListener("click", () => {
